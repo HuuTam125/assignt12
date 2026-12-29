@@ -18,5 +18,17 @@ cp .env.sample .env   # then fill in GEMINI_API_KEY
 ## Run locally
 
 ```bash
-python scraper.py 40   # fetch 40 articles and print a preview
+python scraper.py 40     # fetch 40 articles and print a preview
+python converter.py 40   # fetch 40 articles and write articles/<slug>.md (omit number = all)
 ```
+
+## Markdown cleaning
+
+Articles come from the public Zendesk Help Center API, so the `body` is article
+HTML only (no site navigation or ads). The converter then:
+
+- keeps headings (`#` style), lists, code blocks, tables and images;
+- makes every link/image absolute and strips `?ref=` tracking params;
+- rewrites table-of-contents `#Anchor` links to the Markdown heading ids;
+- turns one-column NOTE/TIP tables into `>` quotes and video iframes into links;
+- adds `Article URL: <url>` at the top and bottom of each file so the bot can cite it.
