@@ -1,0 +1,22 @@
+# Secrets
+.env
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Generated output
+articles/
+out/
+
+# Local notes (keep the take-home brief out of the public repo)
+hometest.md
+DESIGN.md
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
