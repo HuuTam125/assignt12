@@ -3,8 +3,8 @@
 Scrapes help-center articles, converts them to Markdown, and syncs them to a
 Gemini File Search store that powers a support chatbot. Runs as a daily job.
 
-> Work in progress: sections for upload, chunking strategy, daily job logs and
-> the assistant screenshot will be added as those parts are built.
+> Work in progress: daily job logs and the assistant screenshot will be added
+> as those parts are built.
 
 ## Setup
 
@@ -18,9 +18,31 @@ cp .env.sample .env   # then fill in GEMINI_API_KEY
 ## Run locally
 
 ```bash
-python scraper.py 40     # fetch 40 articles and print a preview
-python converter.py 40   # fetch 40 articles and write articles/<slug>.md (omit number = all)
+python main.py           # scrape -> Markdown -> upload new/changed articles, then exit
+python scraper.py 40     # (debug) fetch 40 articles and print a preview
+python converter.py 40   # (debug) write articles/<slug>.md only, no upload
 ```
+
+On the first run leave `FILE_SEARCH_STORE` empty: the job creates a store and logs
+its name; put that name in `.env` so later runs reuse it. `LIMIT=40` speeds up dev.
+
+Output: `out/articles/*.md` and `out/last_run.json` (counts of the last run).
+
+## Chunking strategy
+
+Gemini File Search does the chunking and embedding; we configure it per upload:
+white-space chunks of **max 400 tokens with 60 tokens overlap** (~15%).
+Help-center articles are short, step-by-step how-tos, so 400 tokens holds one
+section and the overlap keeps a step from being split across chunks. Chunk counts
+in the log are estimates (~4 chars/token), since the API doesn't return them.
+
+## Delta sync (added / updated / skipped)
+
+Each uploaded document carries `custom_metadata`: `article_id` and the SHA-256 of
+its Markdown. Every run lists the store's documents and compares hashes:
+new id → **added**; hash changed → upload new, then delete old → **updated**;
+same hash → **skipped**. State lives in the store itself, so the job needs no
+database or disk between runs.
 
 ## Markdown cleaning
 
