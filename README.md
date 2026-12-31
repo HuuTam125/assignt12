@@ -43,7 +43,7 @@ builds the image and runs it every day at 02:00 UTC (plus a manual
 repository secrets. Each run shows its counts in the job summary and keeps
 `out/` (Markdown + `last_run.json`) as the `last-run` artifact.
 
-**Job logs:** https://github.com/<user>/<repo>/actions/workflows/daily.yml
+**Job logs:** https://github.com/HuuTam125/assignt12/actions/workflows/daily.yml
 
 ## Ask the bot
 
