@@ -1,0 +1,22 @@
+# Never bake secrets into the image; pass them with -e / --env-file at run time.
+.env
+
+# Local tooling and generated output
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+.github/
+.cline/
+.vscode/
+.idea/
+out/
+articles/
+
+# Not needed to run the job
+docs/
+tests/
+hometest.md
+DESIGN.md
+README.md
