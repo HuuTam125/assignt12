@@ -17,6 +17,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Fail fast: don't sync with a converter that breaks its own tests.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run tests
+        run: |
+          pip install -r requirements.txt
+          python -m pytest -q
+
       - name: Build image
         run: docker build -t kb-sync .
 
