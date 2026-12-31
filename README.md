@@ -28,6 +28,15 @@ its name; put that name in `.env` so later runs reuse it. `LIMIT=40` speeds up d
 
 Output: `out/articles/*.md` and `out/last_run.json` (counts of the last run).
 
+## Tests
+
+```bash
+python -m pytest -q
+```
+
+Offline unit tests (fake article dicts, no API calls) for the Markdown cleaning
+rules and the chunk estimate. They also run in the daily workflow before the sync.
+
 ## Docker
 
 ```bash
