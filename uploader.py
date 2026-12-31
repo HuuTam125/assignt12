@@ -39,7 +39,7 @@ def _with_retry(fn, *args, **kwargs):
             if not retryable or attempt == MAX_RETRIES - 1:
                 raise
             wait = 2 ** (attempt + 1)
-            log.warning("API error %s, retrying in %ss", e.code, wait)
+            log.warning("API error %s (%s), retrying in %ss", e.code, e.message, wait)
             time.sleep(wait)
 
 

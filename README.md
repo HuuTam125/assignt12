@@ -28,6 +28,20 @@ its name; put that name in `.env` so later runs reuse it. `LIMIT=40` speeds up d
 
 Output: `out/articles/*.md` and `out/last_run.json` (counts of the last run).
 
+## Ask the bot
+
+```bash
+python ask.py "How do I add a YouTube video?"
+```
+
+`ask.py` calls Gemini with the OptiBot system prompt (verbatim) and the File
+Search tool pointed at our store, then prints the answer and the article URLs of
+the retrieved chunks. Model is set by `GEMINI_MODEL` (default `gemini-2.5-flash`).
+A script is used instead of the AI Studio UI because the docs only show File
+Search stores being attached through the API.
+
+![Assistant answering with cited article URLs](docs/screenshot.png)
+
 ## Chunking strategy
 
 Gemini File Search does the chunking and embedding; we configure it per upload:
