@@ -28,6 +28,23 @@ its name; put that name in `.env` so later runs reuse it. `LIMIT=40` speeds up d
 
 Output: `out/articles/*.md` and `out/last_run.json` (counts of the last run).
 
+## Docker
+
+```bash
+docker build -t kb-sync .
+docker run --rm --env-file .env kb-sync   # runs one sync, exits 0
+```
+
+## Daily job
+
+GitHub Actions ([`.github/workflows/daily.yml`](.github/workflows/daily.yml))
+builds the image and runs it every day at 02:00 UTC (plus a manual
+"Run workflow" button). `GEMINI_API_KEY` and `FILE_SEARCH_STORE` come from
+repository secrets. Each run shows its counts in the job summary and keeps
+`out/` (Markdown + `last_run.json`) as the `last-run` artifact.
+
+**Job logs:** https://github.com/<user>/<repo>/actions/workflows/daily.yml
+
 ## Ask the bot
 
 ```bash

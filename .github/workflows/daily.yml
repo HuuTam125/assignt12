@@ -1,0 +1,49 @@
+name: daily-sync
+
+on:
+  schedule:
+    - cron: "0 2 * * *"   # every day at 02:00 UTC (09:00 Vietnam time)
+  workflow_dispatch:       # adds a "Run workflow" button for manual runs
+
+# Two runs on the same store at once could upload duplicates: run one at a time.
+concurrency:
+  group: daily-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120   # a full first upload takes ~1h; daily deltas take minutes
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t kb-sync .
+
+      - name: Run sync job
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FILE_SEARCH_STORE: ${{ secrets.FILE_SEARCH_STORE }}
+        run: |
+          mkdir -p out
+          docker run --rm \
+            -e GEMINI_API_KEY \
+            -e FILE_SEARCH_STORE \
+            -v "$PWD/out:/app/out" \
+            kb-sync
+
+      - name: Show summary
+        if: always()
+        run: |
+          echo '### Last run' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat out/last_run.json >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo '{"error": "no last_run.json"}' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: last-run
+          path: out/
+          retention-days: 30
