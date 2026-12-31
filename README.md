@@ -1,96 +1,61 @@
-# kb-sync
+# assignt12
 
-Scrapes help-center articles, converts them to Markdown, and syncs them to a
-Gemini File Search store that powers a support chatbot. Runs as a daily job.
+Daily job that pulls help-center articles from the public Zendesk API, converts
+them to clean Markdown and syncs only new/changed ones into a **Gemini File
+Search** store. `ask.py` queries that store as a support bot that cites article URLs.
 
-> Work in progress: daily job logs and the assistant screenshot will be added
-> as those parts are built.
+**Daily job logs:** https://github.com/HuuTam125/assignt12/actions/workflows/daily.yml
+(each run: counts in the job summary, `last-run` artifact with Markdown + `last_run.json`)
 
-## Setup
+![Bot answering "How do I add a YouTube video?" with cited article URLs](docs/screenshot.png)
+
+## Setup & run locally
 
 ```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate   |   macOS/Linux: source .venv/bin/activate
+python -m venv .venv && .venv\Scripts\activate   # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.sample .env   # then fill in GEMINI_API_KEY
-```
+cp .env.sample .env        # set GEMINI_API_KEY; leave FILE_SEARCH_STORE empty on first run
 
-## Run locally
-
-```bash
-python main.py           # scrape -> Markdown -> upload new/changed articles, then exit
-python scraper.py 40     # (debug) fetch 40 articles and print a preview
-python converter.py 40   # (debug) write articles/<slug>.md only, no upload
-```
-
-On the first run leave `FILE_SEARCH_STORE` empty: the job creates a store and logs
-its name; put that name in `.env` so later runs reuse it. `LIMIT=40` speeds up dev.
-
-Output: `out/articles/*.md` and `out/last_run.json` (counts of the last run).
-
-## Tests
-
-```bash
-python -m pytest -q
-```
-
-Offline unit tests (fake article dicts, no API calls) for the Markdown cleaning
-rules and the chunk estimate. They also run in the daily workflow before the sync.
-
-## Docker
-
-```bash
-docker build -t kb-sync .
-docker run --rm --env-file .env kb-sync   # runs one sync, exits 0
-```
-
-## Daily job
-
-GitHub Actions ([`.github/workflows/daily.yml`](.github/workflows/daily.yml))
-builds the image and runs it every day at 02:00 UTC (plus a manual
-"Run workflow" button). `GEMINI_API_KEY` and `FILE_SEARCH_STORE` come from
-repository secrets. Each run shows its counts in the job summary and keeps
-`out/` (Markdown + `last_run.json`) as the `last-run` artifact.
-
-**Job logs:** https://github.com/HuuTam125/assignt12/actions/workflows/daily.yml
-
-## Ask the bot
-
-```bash
+python main.py             # scrape -> Markdown -> upload delta -> log counts, exit 0
 python ask.py "How do I add a YouTube video?"
+python -m pytest -q        # offline unit tests
 ```
 
-`ask.py` calls Gemini with the OptiBot system prompt (verbatim) and the File
-Search tool pointed at our store, then prints the answer and the article URLs of
-the retrieved chunks. Model is set by `GEMINI_MODEL` (default `gemini-2.5-flash`).
-A script is used instead of the AI Studio UI because the docs only show File
-Search stores being attached through the API.
+First run creates the store and logs its name: put it in `FILE_SEARCH_STORE`.
+`LIMIT=40` speeds up development. Output goes to `out/` (`articles/*.md`, `last_run.json`).
 
-![Assistant answering with cited article URLs](docs/screenshot.png)
+**Docker:** `docker build -t kb-sync .` then
+`docker run --rm -e GEMINI_API_KEY=... -e FILE_SEARCH_STORE=... kb-sync` (runs once, exits 0).
 
-## Chunking strategy
+## How it works
 
-Gemini File Search does the chunking and embedding; we configure it per upload:
-white-space chunks of **max 400 tokens with 60 tokens overlap** (~15%).
-Help-center articles are short, step-by-step how-tos, so 400 tokens holds one
-section and the overlap keeps a step from being split across chunks. Chunk counts
-in the log are estimates (~4 chars/token), since the API doesn't return them.
+| File                          | Role                                                                                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scraper.py`                  | Zendesk Help Center API, all pages, skips drafts, retries 429/5xx                                                                                              |
+| `converter.py`                | HTML → Markdown: keeps headings, code blocks, tables, images; absolute links, no `?ref=`; TOC anchors fixed; iframes → links; `Article URL:` at top and bottom |
+| `uploader.py`                 | File Search store: list / upload (waits for indexing) / delete, with retries                                                                                   |
+| `main.py`                     | Delta sync, summary log `added / updated / skipped / failed` + ~chunks                                                                                         |
+| `ask.py`                      | `gemini-2.5-flash` + File Search tool, OptiBot system prompt verbatim                                                                                          |
+| `.github/workflows/daily.yml` | Cron 02:00 UTC + manual run: tests → `docker build` → `docker run`                                                                                             |
 
-## Delta sync (added / updated / skipped)
+**Chunking:** Gemini chunks and embeds each file; we set white-space chunks of
+**400 tokens with 60 overlap (~15%)**. Articles are short step-by-step how-tos:
+400 tokens fits one section, the overlap keeps a step from being cut in half, and
+the `Article URL:` line at both ends gives the bot a URL to cite. The API returns
+no chunk count, so the log shows an estimate (~4 chars/token).
 
-Each uploaded document carries `custom_metadata`: `article_id` and the SHA-256 of
-its Markdown. Every run lists the store's documents and compares hashes:
-new id → **added**; hash changed → upload new, then delete old → **updated**;
-same hash → **skipped**. State lives in the store itself, so the job needs no
-database or disk between runs.
+**Delta detection:** each document stores `article_id` and the SHA-256 of its
+Markdown in `custom_metadata`. Every run compares hashes: new id → **added**;
+changed → upload new, then delete old (the old copy stays searchable if the upload
+fails) → **updated**; same → **skipped**. State lives in the store, so the
+stateless container needs no database. The store holds all 403 articles.
 
-## Markdown cleaning
+## Notes & what I cut
 
-Articles come from the public Zendesk Help Center API, so the `body` is article
-HTML only (no site navigation or ads). The converter then:
-
-- keeps headings (`#` style), lists, code blocks, tables and images;
-- makes every link/image absolute and strips `?ref=` tracking params;
-- rewrites table-of-contents `#Anchor` links to the Markdown heading ids;
-- turns one-column NOTE/TIP tables into `>` quotes and video iframes into links;
-- adds `Article URL: <url>` at the top and bottom of each file so the bot can cite it.
+- The bot is shown via `ask.py`, not the AI Studio UI: File Search stores are
+  attached through the API. Newer models often timed out on the free tier, so
+  the default is `gemini-2.5-flash` (override with `GEMINI_MODEL`).
+- Articles removed from the help center are not yet deleted from the store.
+- Chunk counts are estimates. Tests cover the converter and chunk math, not the
+  Gemini calls in `main.py` / `ask.py`.
+- One article shows a raw `<iframe>` snippet as plain text instead of a code block.
